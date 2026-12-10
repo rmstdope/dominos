@@ -27,6 +27,21 @@ export function toTimeInput(iso: string): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** Today's date, in local time, for an <input type="date">. */
+export const todayInput = (): string => toDateInput(new Date().toISOString());
+
+/** The date input `days` calendar days after `date` (negative for before). */
+export function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Calendar days from one date input to another. */
+export function daysBetween(from: string, to: string): number {
+  return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+}
+
 /** A local date and time from the inputs, as the ISO string the API takes. */
 export function fromInputs(date: string, time: string): string {
   return new Date(`${date}T${time}`).toISOString();

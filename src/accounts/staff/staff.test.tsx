@@ -2,6 +2,7 @@ import type { Ingredient, IngredientGroup, Me, Person, StaffEvent } from "@domin
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { addDays, fromInputs, todayInput } from "../dates";
 import { anna, fail, fakeApi, ok, renderAccounts } from "../test/fakeApi";
 
 afterEach(() => {
@@ -144,6 +145,58 @@ describe("the event editor", () => {
       askMakeOwn: true,
       askSmallerThicker: true,
       ingredientIds: [ham.id],
+    });
+  });
+
+  it("starts a new event from an earlier one, moved to today", async () => {
+    const earlier: StaffEvent = {
+      ...friday,
+      id: "d0a6f1c2-5b7e-4a55-9d0e-3f1c2b7a9e11",
+      name: { en: "Midsummer pizza", sv: "Midsommarpizza" },
+      startsAt: fromInputs("2020-06-19", "18:30"),
+      location: { en: "The garden", sv: "Trädgården" },
+      ordersCloseAt: fromInputs("2020-06-17", "20:00"),
+      maxToppings: 4,
+      note: { en: "Bring a drink", sv: "Ta med dryck" },
+      askSmallerThicker: true,
+      status: "published",
+      phase: "past",
+      ingredientIds: [bacon.id],
+    };
+    const today = todayInput();
+    const calls = staffApi({
+      "GET /api/staff/events": ok([earlier]),
+      "POST /api/staff/events": ok(friday),
+      [`GET /api/staff/events/${friday.id}`]: ok(friday),
+    });
+    renderAccounts("/staff/events/new");
+    const user = userEvent.setup();
+
+    await user.selectOptions(
+      await screen.findByLabelText("Start from an earlier event"),
+      earlier.id,
+    );
+    expect(screen.getByLabelText("Name · English")).toHaveValue("Midsummer pizza");
+    expect(screen.getByLabelText("Date")).toHaveValue(today);
+    expect(screen.getByLabelText("Starts")).toHaveValue("18:30");
+    expect(screen.getByLabelText("Max toppings")).toHaveValue(4);
+    expect(screen.getByRole("checkbox", { name: /bacon/i })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /ham/i })).not.toBeChecked();
+
+    await user.click(screen.getByRole("button", { name: "Create draft" }));
+    await heading("Friday Pizza Night");
+    const created = calls.find((c) => c.method === "POST");
+    expect(created?.body).toEqual({
+      name: { en: "Midsummer pizza", sv: "Midsommarpizza" },
+      startsAt: fromInputs(today, "18:30"),
+      location: { en: "The garden", sv: "Trädgården" },
+      // Orders closed two days before the party; that stays two days before.
+      ordersCloseAt: fromInputs(addDays(today, -2), "20:00"),
+      maxToppings: 4,
+      note: { en: "Bring a drink", sv: "Ta med dryck" },
+      askMakeOwn: true,
+      askSmallerThicker: true,
+      ingredientIds: [bacon.id],
     });
   });
 

@@ -5,8 +5,24 @@ import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../../components/Button";
 import { useLanguage } from "../../i18n/useLanguage";
 import { errorMessage, useAccountsText } from "../text";
-import { keys, staffApi, useEvent, useGroups, useIngredients, useStaffMutation } from "./api";
-import { fromInputs, toDateInput, toTimeInput } from "../dates";
+import {
+  keys,
+  staffApi,
+  useEvent,
+  useEvents,
+  useGroups,
+  useIngredients,
+  useStaffMutation,
+} from "./api";
+import {
+  addDays,
+  daysBetween,
+  formatWhen,
+  fromInputs,
+  toDateInput,
+  toTimeInput,
+  todayInput,
+} from "../dates";
 import { PhasePill } from "./EventsPage";
 import { GuestsSection } from "./GuestsSection";
 import { useStaffText, type StaffText } from "./text";
@@ -64,6 +80,21 @@ function formFrom(event: StaffEvent | undefined, ingredients: Ingredient[]): For
     askMakeOwn: event.askMakeOwn,
     askSmallerThicker: event.askSmallerThicker,
     menu: event.ingredientIds,
+  };
+}
+
+/**
+ * A new event that starts as a copy of an earlier one: the same details and menu, on `today`.
+ * Orders still close the same number of days before the start, at the same time of day.
+ */
+function copyForm(source: StaffEvent, ingredients: Ingredient[], today: string): Form {
+  const usable = new Set(ingredients.map((i) => i.id));
+  const closeGap = daysBetween(toDateInput(source.startsAt), toDateInput(source.ordersCloseAt));
+  return {
+    ...formFrom(source, ingredients),
+    date: today,
+    closeDate: addDays(today, closeGap),
+    menu: source.ingredientIds.filter((id) => usable.has(id)),
   };
 }
 
@@ -127,7 +158,7 @@ export function EventEditorPage() {
                   )}
                 </Loaded>
               ) : (
-                <EventForm groups={groupList} ingredients={ingredientList} />
+                <NewEventForm groups={groupList} ingredients={ingredientList} />
               )
             }
           </Loaded>
@@ -137,14 +168,29 @@ export function EventEditorPage() {
   );
 }
 
+/** The new-event form, which can start from any event already planned. */
+function NewEventForm({
+  groups,
+  ingredients,
+}: {
+  groups: IngredientGroup[];
+  ingredients: Ingredient[];
+}) {
+  const events = useEvents();
+  return <EventForm groups={groups} ingredients={ingredients} earlier={events.data ?? []} />;
+}
+
 function EventForm({
   event,
   groups,
   ingredients,
+  earlier = [],
 }: {
   event?: StaffEvent;
   groups: IngredientGroup[];
   ingredients: Ingredient[];
+  /** Events a new one can start from. */
+  earlier?: StaffEvent[];
 }) {
   const t = useStaffText();
   const { language } = useLanguage();
@@ -156,14 +202,24 @@ function EventForm({
   const [problem, setProblem] = useState<unknown>(null);
   const [justSaved, setJustSaved] = useState(false);
   const [confirming, setConfirming] = useState<"cancel" | "delete" | null>(null);
+  const [copyFrom, setCopyFrom] = useState("");
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
     setJustSaved(false);
   };
+  const copy = (id: string) => {
+    setCopyFrom(id);
+    const source = earlier.find((e) => e.id === id);
+    if (!source) return;
+    setForm(copyForm(source, ingredients, todayInput()));
+    setJustSaved(false);
+    setProblem(null);
+  };
   const dirty = !event || !sameForm(form, saved);
   const frozen = event?.status === "cancelled";
   const usable = new Set(ingredients.map((i) => i.id));
+  const latestFirst = [...earlier].sort((x, y) => y.startsAt.localeCompare(x.startsAt));
 
   const remember = (updated: StaffEvent) =>
     queryClient.setQueryData(keys.event(updated.id), updated);
@@ -238,6 +294,23 @@ function EventForm({
             <h2 id="details" className="text-lg font-bold">
               {t.details}
             </h2>
+            {!event && latestFirst.length > 0 && (
+              <Labeled id="copy-from" label={t.copyFrom} hint={t.copyFromHint}>
+                <select
+                  id="copy-from"
+                  value={copyFrom}
+                  onChange={(e) => copy(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">{t.copyFromNone}</option>
+                  {latestFirst.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.name[language]} · {formatWhen(e.startsAt, language)}
+                    </option>
+                  ))}
+                </select>
+              </Labeled>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <Labeled id="name-en" label={t.eventNameEn}>
                 <input

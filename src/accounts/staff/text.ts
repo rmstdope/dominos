@@ -42,6 +42,10 @@ const en = {
 
   allEvents: "All events",
   newEventTitle: "New event",
+  copyFrom: "Start from an earlier event",
+  copyFromNone: "Choose an event…",
+  copyFromHint:
+    "Fills in everything below, with today's date. Change anything before you create the draft.",
   details: "Details",
   eventNameEn: "Name · English",
   eventNameSv: "Name · Svenska",
@@ -228,6 +232,10 @@ const sv: StaffText = {
 
   allEvents: "Alla kvällar",
   newEventTitle: "Ny kväll",
+  copyFrom: "Utgå från en tidigare kväll",
+  copyFromNone: "Välj en kväll…",
+  copyFromHint:
+    "Fyller i allt nedan, med dagens datum. Ändra vad du vill innan du skapar utkastet.",
   details: "Detaljer",
   eventNameEn: "Namn · English",
   eventNameSv: "Namn · Svenska",
