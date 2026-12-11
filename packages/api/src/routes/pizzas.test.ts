@@ -1,4 +1,11 @@
-import type { Ingredient, IngredientGroup, SavedPizza, Toppings } from "@dominos/shared";
+import type {
+  Ingredient,
+  IngredientGroup,
+  Me,
+  SavedPizza,
+  SharedPizza,
+  Toppings,
+} from "@dominos/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Harness, type Browser } from "../test/harness.ts";
 
@@ -99,6 +106,22 @@ describe("saved pizzas", () => {
     expect((await erik.delete(path)).status).toBe(404);
     const [still] = await anna.json<SavedPizza[]>("GET", "/api/me/pizzas");
     expect(still?.name).toBe("The usual");
+  });
+
+  it("are all listed for starting an order, each with who made it", async () => {
+    await create([ham.id], "The usual");
+    const erik = (await t.signedIn("customer", "erik@example.com")).browser;
+    await create([onion.id], "Veggie", erik);
+    const erikName = (await erik.json<Me>("GET", "/api/me")).name;
+
+    const shared = await anna.json<SharedPizza[]>("GET", "/api/me/pizzas/shared");
+    expect(shared.map((p) => [p.name, p.createdBy, p.mine])).toEqual([
+      ["The usual", (await anna.json<Me>("GET", "/api/me")).name, true],
+      ["Veggie", erikName, false],
+    ]);
+    expect(shared[1]?.ingredients.map((i) => i.name.en)).toEqual(["Onion"]);
+    // Only the person's own list says which one is their favourite.
+    expect(shared[1]).not.toHaveProperty("favourite");
   });
 
   it("lose a topping that gets archived, and need signing in", async () => {

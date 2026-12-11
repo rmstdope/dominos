@@ -1,6 +1,7 @@
-import type { SavedPizza } from "@dominos/shared";
+import type { SavedPizza, SharedPizza } from "@dominos/shared";
 import { useState, type FormEvent } from "react";
 import { Button } from "../../components/Button";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useLanguage } from "../../i18n/useLanguage";
 import { Feedback, Loaded, inputClass, labelClass } from "../staff/ui";
 import { errorMessage, useAccountsText } from "../text";
@@ -78,52 +79,43 @@ function PizzaRow({ pizza, onEdit }: { pizza: SavedPizza; onEdit: () => void }) 
       <p className="mt-1 text-sm text-cream-300/80">
         {pizza.ingredients.map((i) => i.name[language]).join(", ") || t.plainPizza}
       </p>
-      {confirming ? (
-        <div className="mt-2 flex flex-wrap items-center gap-x-4">
-          <p className="text-sm">{t.confirmDeletePizza(pizza.name)}</p>
-          <button
-            type="button"
-            className={textButton}
-            disabled={remove.isPending}
-            onClick={() => remove.mutate(pizza.id)}
-          >
-            {t.deleteYes}
-          </button>
-          <button type="button" className={textButton} onClick={() => setConfirming(false)}>
-            {t.keep}
-          </button>
-        </div>
-      ) : (
-        <div className="mt-2 flex flex-wrap gap-x-4">
-          <button
-            type="button"
-            className={textButton}
-            aria-label={t.editPizza(pizza.name)}
-            onClick={onEdit}
-          >
-            {t.edit}
-          </button>
-          <button
-            type="button"
-            className={textButton}
-            aria-label={t.deletePizza(pizza.name)}
-            onClick={() => setConfirming(true)}
-          >
-            {t.delete}
-          </button>
-          <button
-            type="button"
-            className={textButton}
-            disabled={update.isPending}
-            aria-label={
-              pizza.favourite ? t.removeFavouriteFor(pizza.name) : t.makeFavouriteFor(pizza.name)
-            }
-            onClick={() => update.mutate({ id: pizza.id, favourite: !pizza.favourite })}
-          >
-            {pizza.favourite ? t.removeFavourite : t.makeFavourite}
-          </button>
-        </div>
+      {confirming && (
+        <ConfirmDeletePizza
+          pizza={pizza}
+          busy={remove.isPending}
+          onConfirm={() => remove.mutate(pizza.id, { onError: () => setConfirming(false) })}
+          onCancel={() => setConfirming(false)}
+        />
       )}
+      <div className="mt-2 flex flex-wrap gap-x-4">
+        <button
+          type="button"
+          className={textButton}
+          aria-label={t.editPizza(pizza.name)}
+          onClick={onEdit}
+        >
+          {t.edit}
+        </button>
+        <button
+          type="button"
+          className={textButton}
+          aria-label={t.deletePizza(pizza.name)}
+          onClick={() => setConfirming(true)}
+        >
+          {t.delete}
+        </button>
+        <button
+          type="button"
+          className={textButton}
+          disabled={update.isPending}
+          aria-label={
+            pizza.favourite ? t.removeFavouriteFor(pizza.name) : t.makeFavouriteFor(pizza.name)
+          }
+          onClick={() => update.mutate({ id: pizza.id, favourite: !pizza.favourite })}
+        >
+          {pizza.favourite ? t.removeFavourite : t.makeFavourite}
+        </button>
+      </div>
       <Feedback
         error={
           remove.isError
@@ -134,6 +126,33 @@ function PizzaRow({ pizza, onEdit }: { pizza: SavedPizza; onEdit: () => void }) 
         }
       />
     </article>
+  );
+}
+
+/** Asks before a saved pizza is deleted. It then goes from everyone's list, not just this one. */
+export function ConfirmDeletePizza({
+  pizza,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  pizza: SavedPizza | SharedPizza;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const t = useGuestText();
+  return (
+    <ConfirmDialog
+      title={t.confirmDeletePizza(pizza.name)}
+      confirmLabel={t.deleteYes}
+      cancelLabel={t.keep}
+      busy={busy}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    >
+      {t.deletePizzaNote}
+    </ConfirmDialog>
   );
 }
 

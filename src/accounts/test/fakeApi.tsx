@@ -37,6 +37,7 @@ export function fakeApi(routes: Record<string, Handler>) {
     "GET /api/me": fail(401, "unauthorized"),
     "GET /api/events": ok([]),
     "GET /api/me/pizzas": ok([]),
+    "GET /api/me/pizzas/shared": ok([]),
     ...routes,
   };
   vi.stubGlobal(

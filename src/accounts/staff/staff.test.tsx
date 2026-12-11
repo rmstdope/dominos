@@ -148,6 +148,33 @@ describe("the event editor", () => {
     });
   });
 
+  it("asks before deleting a draft", async () => {
+    const calls = staffApi({
+      [`GET /api/staff/events/${friday.id}`]: ok(friday),
+      [`DELETE /api/staff/events/${friday.id}`]: ok(),
+      "GET /api/staff/events": ok([]),
+    });
+    renderAccounts(`/staff/events/${friday.id}`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Delete draft" }));
+    const dialog = screen.getByRole("alertdialog");
+    // Focus starts on Keep, and Tab stays inside the dialog.
+    expect(within(dialog).getByRole("button", { name: "Keep it" })).toHaveFocus();
+    await user.tab();
+    expect(within(dialog).getByRole("button", { name: "Yes, delete it" })).toHaveFocus();
+    await user.click(within(dialog).getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Delete draft" }));
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Yes, delete it" }),
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Events" })).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(true);
+  });
+
   it("starts a new event from an earlier one, moved to today", async () => {
     const earlier: StaffEvent = {
       ...friday,
@@ -317,11 +344,28 @@ describe("the ingredients page", () => {
     );
   });
 
+  it("asks before deleting a group, and keeps it on Keep", async () => {
+    const calls = staffApi({});
+    renderAccounts("/staff/ingredients");
+    const groups = await screen.findByRole("region", { name: "Groups" });
+    const user = userEvent.setup();
+
+    await user.click(within(groups).getByRole("button", { name: "Delete" }));
+    const dialog = within(groups).getByRole("alertdialog");
+    expect(within(dialog).getByRole("heading", { name: "Delete the group Meat?" })).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Keep it" }));
+
+    expect(within(groups).queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+  });
+
   it("explains why a group with ingredients cannot be deleted", async () => {
     staffApi({ [`DELETE /api/staff/ingredient-groups/${meat.id}`]: fail(409, "conflict") });
     renderAccounts("/staff/ingredients");
     const groups = await screen.findByRole("region", { name: "Groups" });
-    await userEvent.setup().click(within(groups).getByRole("button", { name: "Delete" }));
+    const user = userEvent.setup();
+    await user.click(within(groups).getByRole("button", { name: "Delete" }));
+    await user.click(within(groups).getByRole("button", { name: "Yes, delete it" }));
     expect(await within(groups).findByRole("alert")).toHaveTextContent(/move or archive/i);
   });
 });

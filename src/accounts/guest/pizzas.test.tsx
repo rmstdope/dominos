@@ -1,4 +1,4 @@
-import type { GuestEventDetail, SavedPizza, Toppings } from "@dominos/shared";
+import type { GuestEventDetail, SavedPizza, SharedPizza, Toppings } from "@dominos/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +24,14 @@ const usual: SavedPizza = {
     { id: bacon, name: name("Bacon") },
   ],
 };
+/** The usual, as someone else's pizza: what everyone sees on the order screen. */
+const shared = (createdBy: string, mine = false): SharedPizza => ({
+  id: pizzaId,
+  name: "The usual",
+  createdBy,
+  mine,
+  ingredients: usual.ingredients,
+});
 const item = (itemId: string, en: string) => ({
   id: itemId,
   groupId: "g1",
@@ -56,12 +64,13 @@ describe("saved pizzas in the builder", () => {
       "GET /api/me": ok(anna),
       [`GET /api/events/${id}`]: ok(detail),
       "GET /api/me/pizzas": ok([usual]),
+      "GET /api/me/pizzas/shared": ok([shared("Anna", true)]),
       [`PUT /api/events/${id}/order`]: ok(detail),
     });
     renderAccounts(`/events/${id}`);
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: "The usual" }));
+    await user.click(await screen.findByRole("button", { name: /^the usual by/i }));
     expect(screen.getByRole("button", { name: /ham/i })).toHaveAttribute("aria-pressed", "true");
     // Bacon is not on this menu, and the guest is told.
     expect(screen.getByRole("status")).toHaveTextContent(/left out.*bacon/i);
@@ -75,7 +84,54 @@ describe("saved pizzas in the builder", () => {
     );
   });
 
-  it("are not offered to someone with none", async () => {
+  it("are everyone's, each named with who made it", async () => {
+    fakeApi({
+      "GET /api/me": ok(anna),
+      [`GET /api/events/${id}`]: ok(detail),
+      "GET /api/me/pizzas/shared": ok([shared("Erik")]),
+    });
+    renderAccounts(`/events/${id}`);
+    const user = userEvent.setup();
+
+    // Anna has no pizzas of her own, but can still start from Erik's.
+    const pizza = await screen.findByRole("button", { name: /the usual.*erik/i });
+    expect(within(pizza).getByText("by Erik")).toBeInTheDocument();
+    await user.click(pizza);
+    expect(screen.getByRole("button", { name: /ham/i })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("can be deleted from the order screen, after asking, if they are yours", async () => {
+    const calls = fakeApi({
+      "GET /api/me": ok(anna),
+      [`GET /api/events/${id}`]: ok(detail),
+      "GET /api/me/pizzas": ok([usual]),
+      "GET /api/me/pizzas/shared": ok([
+        shared("Anna", true),
+        { ...shared("Erik"), id: "p2", name: "Veggie" },
+      ]),
+      [`DELETE /api/me/pizzas/${pizzaId}`]: ok(),
+    });
+    renderAccounts(`/events/${id}`);
+    const user = userEvent.setup();
+
+    // Only Anna's own pizza has a delete button here.
+    await user.click(await screen.findByRole("button", { name: "Delete The usual" }));
+    expect(screen.queryByRole("button", { name: "Delete Veggie" })).not.toBeInTheDocument();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    // Escape keeps it.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Delete The usual" }));
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Yes, delete" }),
+    );
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
+  });
+
+  it("are not offered when nobody has saved one", async () => {
     fakeApi({ "GET /api/me": ok(anna), [`GET /api/events/${id}`]: ok(detail) });
     renderAccounts(`/events/${id}`);
     await screen.findByRole("button", { name: /ham/i });

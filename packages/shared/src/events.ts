@@ -102,6 +102,16 @@ export type SavedPizza = {
   ingredients: { id: string; name: Localized }[];
 };
 
+/** Anyone's saved pizza, to start an order from. Its creator is named, so guests know whose it is. */
+export type SharedPizza = {
+  id: string;
+  name: string;
+  createdBy: string;
+  /** Whether the guest asking made it, so they can delete it. */
+  mine: boolean;
+  ingredients: { id: string; name: Localized }[];
+};
+
 /** Everything in the pantry, for putting a saved pizza together outside any event. */
 export type Toppings = { groups: IngredientGroup[]; items: MenuItem[] };
 

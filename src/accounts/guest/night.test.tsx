@@ -188,6 +188,18 @@ describe("the favourite in the pizza builder", () => {
           ],
         },
       ]),
+      "GET /api/me/pizzas/shared": ok([
+        {
+          id: "p1",
+          name: "The usual",
+          createdBy: "Anna",
+          mine: true,
+          ingredients: [
+            { id: ham, name: { en: "Ham", sv: "Skinka" } },
+            { id: bacon, name: { en: "Bacon", sv: "Bacon" } },
+          ],
+        },
+      ]),
     });
     renderAccounts(`/events/${id}`);
     expect(await screen.findByRole("button", { name: /ham/i })).toHaveAttribute(
@@ -196,7 +208,7 @@ describe("the favourite in the pizza builder", () => {
     );
     expect(screen.queryByRole("button", { name: /bacon/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /onion/i })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("button", { name: "The usual" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: /^the usual by/i })).toHaveAttribute(
       "aria-pressed",
       "true",
     );

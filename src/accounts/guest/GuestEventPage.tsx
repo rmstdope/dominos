@@ -1,4 +1,4 @@
-import type { GuestEventDetail, Me, SavedPizza } from "@dominos/shared";
+import type { GuestEventDetail, Me, SavedPizza, SharedPizza } from "@dominos/shared";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { Button } from "../../components/Button";
@@ -7,7 +7,16 @@ import { ApiRequestError } from "../api";
 import { formatWhen } from "../dates";
 import { Feedback, Loaded, inputClass } from "../staff/ui";
 import { errorMessage, useAccountsText } from "../text";
-import { useCreatePizza, useDecline, useGuestEvent, usePizzas, usePlaceOrder } from "./api";
+import {
+  useCreatePizza,
+  useDecline,
+  useDeletePizza,
+  useGuestEvent,
+  usePizzas,
+  usePlaceOrder,
+  useSharedPizzas,
+} from "./api";
+import { ConfirmDeletePizza } from "./SavedPizzas";
 import { GuestLayout } from "./GuestLayout";
 import { useGuestText, type GuestText } from "./text";
 import { ToppingGrid } from "./ToppingGrid";
@@ -17,6 +26,7 @@ export function GuestEventPage({ me }: { me: Me }) {
   const t = useGuestText();
   const event = useGuestEvent(id);
   const pizzas = usePizzas();
+  const shared = useSharedPizzas();
   return (
     <GuestLayout me={me}>
       <Link
@@ -28,7 +38,19 @@ export function GuestEventPage({ me }: { me: Me }) {
       <Loaded query={event}>
         {(detail) => (
           <Loaded query={pizzas}>
-            {(saved) => <EventView key={detail.id} me={me} event={detail} pizzas={saved} />}
+            {(saved) => (
+              <Loaded query={shared}>
+                {(everyones) => (
+                  <EventView
+                    key={detail.id}
+                    me={me}
+                    event={detail}
+                    pizzas={saved}
+                    shared={everyones}
+                  />
+                )}
+              </Loaded>
+            )}
           </Loaded>
         )}
       </Loaded>
@@ -41,10 +63,14 @@ function EventView({
   me,
   event,
   pizzas,
+  shared,
 }: {
   me: Me;
   event: GuestEventDetail;
+  /** The guest's own saved pizzas; the favourite among them fills in a new order. */
   pizzas: SavedPizza[];
+  /** Everyone's saved pizzas, any of which an order can start from. */
+  shared: SharedPizza[];
 }) {
   const t = useGuestText();
   const { language } = useLanguage();
@@ -78,6 +104,7 @@ function EventView({
         <Builder
           event={event}
           pizzas={pizzas}
+          shared={shared}
           onPlaced={() => {
             setEditing(false);
             setJustPlaced(true);
@@ -309,14 +336,70 @@ function startingToppings(event: GuestEventDetail, wanted: string[]): string[] {
   return event.maxToppings === null ? picked : picked.slice(0, event.maxToppings);
 }
 
+/** One of everyone's saved pizzas to start from. The guest's own can be deleted from here too. */
+function StartFromChip({
+  pizza,
+  selected,
+  onStart,
+}: {
+  pizza: SharedPizza;
+  selected: boolean;
+  onStart: () => void;
+}) {
+  const t = useGuestText();
+  const a = useAccountsText();
+  const remove = useDeletePizza();
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <li>
+      <div className="flex items-stretch gap-1">
+        <button
+          type="button"
+          aria-pressed={selected}
+          onClick={onStart}
+          className={`flex min-h-11 flex-col items-start justify-center rounded-2xl px-4 py-1.5 text-left ring-1 ${
+            selected
+              ? "bg-cheese-400/15 ring-cheese-400"
+              : "bg-white/5 ring-white/10 hover:bg-white/10"
+          }`}
+        >
+          <span className="text-sm font-semibold">{pizza.name}</span>{" "}
+          <span className="text-xs text-cream-300/70">{t.startedBy(pizza.createdBy)}</span>
+        </button>
+        {pizza.mine && (
+          <button
+            type="button"
+            aria-label={t.deletePizza(pizza.name)}
+            onClick={() => setConfirming(true)}
+            className="min-h-11 rounded-2xl px-3 text-lg text-cream-300/70 ring-1 ring-white/10 hover:bg-white/10 hover:text-cream-100"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        )}
+      </div>
+      {confirming && (
+        <ConfirmDeletePizza
+          pizza={pizza}
+          busy={remove.isPending}
+          onConfirm={() => remove.mutate(pizza.id, { onSettled: () => setConfirming(false) })}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
+      <Feedback error={remove.isError ? errorMessage(remove.error, a) : null} />
+    </li>
+  );
+}
+
 function Builder({
   event,
   pizzas,
+  shared,
   onPlaced,
   onCancel,
 }: {
   event: GuestEventDetail;
   pizzas: SavedPizza[];
+  shared: SharedPizza[];
   onPlaced: () => void;
   onCancel?: () => void;
 }) {
@@ -338,7 +421,7 @@ function Builder({
   const [template, setTemplate] = useState<string | null>(favourite?.id ?? null);
   const [leftOut, setLeftOut] = useState<string[]>([]);
 
-  const startFrom = (pizza: SavedPizza) => {
+  const startFrom = (pizza: SharedPizza) => {
     const fits = startingToppings(
       event,
       pizza.ingredients.map((i) => i.id),
@@ -381,7 +464,7 @@ function Builder({
           {t.atLimit}
         </p>
       )}
-      {pizzas.length > 0 && (
+      {shared.length > 0 && (
         <section aria-labelledby="start-from" className="mt-5">
           <h2
             id="start-from"
@@ -390,21 +473,13 @@ function Builder({
             {t.startFrom}
           </h2>
           <ul className="flex flex-wrap gap-2">
-            {pizzas.map((pizza) => (
-              <li key={pizza.id}>
-                <button
-                  type="button"
-                  aria-pressed={template === pizza.id}
-                  onClick={() => startFrom(pizza)}
-                  className={`min-h-11 rounded-full px-4 text-sm font-semibold ring-1 ${
-                    template === pizza.id
-                      ? "bg-cheese-400/15 ring-cheese-400"
-                      : "bg-white/5 ring-white/10 hover:bg-white/10"
-                  }`}
-                >
-                  {pizza.name}
-                </button>
-              </li>
+            {shared.map((pizza) => (
+              <StartFromChip
+                key={pizza.id}
+                pizza={pizza}
+                selected={template === pizza.id}
+                onStart={() => startFrom(pizza)}
+              />
             ))}
           </ul>
           {leftOut.length > 0 && (

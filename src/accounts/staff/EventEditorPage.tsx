@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "../../components/Button";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useLanguage } from "../../i18n/useLanguage";
 import { errorMessage, useAccountsText } from "../text";
 import {
@@ -477,31 +478,24 @@ function EventForm({
               )}
               {event && (
                 <div className="ml-auto flex flex-wrap items-center gap-2">
-                  {confirming ? (
+                  {confirming === "cancel" ? (
                     <>
-                      <span className="text-sm text-cream-300/80">
-                        {confirming === "cancel" ? t.confirmCancel : t.confirmDelete}
-                      </span>
+                      <span className="text-sm text-cream-300/80">{t.confirmCancel}</span>
                       <button
                         type="button"
                         className={`${smallButtonClass} text-sauce-400`}
                         disabled={busy}
                         onClick={() =>
-                          confirming === "cancel"
-                            ? cancel.mutate(undefined, {
-                                onSuccess: (updated) => {
-                                  remember(updated);
-                                  setConfirming(null);
-                                },
-                                onError: setProblem,
-                              })
-                            : remove.mutate(undefined, {
-                                onSuccess: () => navigate("/staff/events", { replace: true }),
-                                onError: setProblem,
-                              })
+                          cancel.mutate(undefined, {
+                            onSuccess: (updated) => {
+                              remember(updated);
+                              setConfirming(null);
+                            },
+                            onError: setProblem,
+                          })
                         }
                       >
-                        {confirming === "cancel" ? t.confirmCancelYes : t.confirmDeleteYes}
+                        {t.confirmCancelYes}
                       </button>
                       <button
                         type="button"
@@ -534,6 +528,24 @@ function EventForm({
                 </div>
               )}
             </div>
+            {confirming === "delete" && event && (
+              <ConfirmDialog
+                title={t.confirmDelete}
+                confirmLabel={t.confirmDeleteYes}
+                cancelLabel={t.keep}
+                busy={remove.isPending}
+                onCancel={() => setConfirming(null)}
+                onConfirm={() =>
+                  remove.mutate(undefined, {
+                    onSuccess: () => navigate("/staff/events", { replace: true }),
+                    onError: (err) => {
+                      setConfirming(null);
+                      setProblem(err);
+                    },
+                  })
+                }
+              />
+            )}
             {event?.status === "draft" && (
               <p className="text-sm text-cream-300/60">
                 {dirty ? t.unsavedBeforePublish : t.publishHint}

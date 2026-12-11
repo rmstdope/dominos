@@ -1,6 +1,7 @@
 import type { Ingredient, IngredientGroup, Localized } from "@dominos/shared";
 import { useState, type FormEvent } from "react";
 import { Button } from "../../components/Button";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useLanguage } from "../../i18n/useLanguage";
 import { ApiRequestError } from "../api";
 import { errorMessage, useAccountsText } from "../text";
@@ -384,6 +385,7 @@ function GroupRow({ group }: { group: IngredientGroup }) {
     changesGroups,
   );
   const remove = useStaffMutation(() => staffApi.deleteGroup(group.id), changesGroups);
+  const [confirming, setConfirming] = useState(false);
   const removeError =
     remove.error instanceof ApiRequestError && remove.error.code === "conflict"
       ? t.errorGroupNotEmpty
@@ -449,11 +451,21 @@ function GroupRow({ group }: { group: IngredientGroup }) {
           type="button"
           className={textButtonClass}
           disabled={remove.isPending}
-          onClick={() => remove.mutate(undefined)}
+          onClick={() => setConfirming(true)}
         >
           {t.deleteGroup}
         </button>
       </div>
+      {confirming && (
+        <ConfirmDialog
+          title={t.confirmDeleteGroup(group.name[language])}
+          confirmLabel={t.confirmDeleteYes}
+          cancelLabel={t.keep}
+          busy={remove.isPending}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => remove.mutate(undefined, { onSettled: () => setConfirming(false) })}
+        />
+      )}
       <Feedback error={removeError} />
     </li>
   );

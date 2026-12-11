@@ -101,6 +101,7 @@ const en = {
   addGroup: "Add group",
   rename: "Rename",
   deleteGroup: "Delete",
+  confirmDeleteGroup: (name: string) => `Delete the group ${name}?`,
   errorGroupNotEmpty: "Move or archive its ingredients before deleting the group.",
   noGroups: "Add a group first, e.g. Meat or Veg.",
 
@@ -291,6 +292,7 @@ const sv: StaffText = {
   addGroup: "Lägg till grupp",
   rename: "Byt namn",
   deleteGroup: "Ta bort",
+  confirmDeleteGroup: (name) => `Ta bort gruppen ${name}?`,
   errorGroupNotEmpty: "Flytta eller arkivera gruppens ingredienser innan du tar bort den.",
   noGroups: "Lägg till en grupp först, t.ex. Kött eller Grönt.",
 

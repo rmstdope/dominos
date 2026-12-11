@@ -6,6 +6,7 @@ import type {
   CreateSavedPizza,
   PlaceOrder,
   SavedPizza,
+  SharedPizza,
   Toppings,
   UpdateMe,
   UpdateSavedPizza,
@@ -17,6 +18,8 @@ export const guestKeys = {
   events: ["guest", "events"] as const,
   event: (id: string) => ["guest", "events", id] as const,
   pizzas: ["guest", "pizzas"] as const,
+  // Under `pizzas`, so changing any saved pizza refreshes this list too.
+  sharedPizzas: ["guest", "pizzas", "shared"] as const,
   toppings: ["guest", "toppings"] as const,
 };
 
@@ -62,6 +65,12 @@ export const usePizzas = () =>
   useQuery({
     queryKey: guestKeys.pizzas,
     queryFn: () => request<SavedPizza[]>("GET", "/api/me/pizzas"),
+  });
+
+export const useSharedPizzas = () =>
+  useQuery({
+    queryKey: guestKeys.sharedPizzas,
+    queryFn: () => request<SharedPizza[]>("GET", "/api/me/pizzas/shared"),
   });
 
 export const useToppings = () =>
